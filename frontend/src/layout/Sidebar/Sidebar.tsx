@@ -1,5 +1,6 @@
-import {
+﻿import {
   AnalyticsOutlined,
+  MapOutlined,
   AssessmentOutlined,
   BoltOutlined,
   DashboardOutlined,
@@ -10,6 +11,7 @@ import {
   SettingsOutlined,
   ShowChartOutlined,
   SpeedOutlined,
+  StorageOutlined,
   TimelineOutlined,
   WindPowerOutlined,
 } from '@mui/icons-material'
@@ -20,6 +22,11 @@ const navigation = [
     label: 'Dashboard',
     path: '/dashboard',
     icon: <DashboardOutlined />,
+  },
+  {
+  label: 'Wind Farm Map',
+  path: '/map',
+  icon: <MapOutlined />,
   },
   {
     label: 'Turbine Overview',
@@ -68,6 +75,11 @@ const navigation = [
     icon: <SpeedOutlined />,
   },
   {
+    label: 'Devices',
+    path: '/devices',
+    icon: <StorageOutlined />,
+  },
+  {
     label: 'Settings',
     path: '/settings',
     icon: <SettingsOutlined />,
@@ -112,6 +124,7 @@ function Sidebar() {
       <div className="sidebar-bottom">
         <div className="farm-selector">
           <div className="farm-selector-label">SELECT WIND FARM</div>
+
           <select defaultValue="all">
             <option value="all">All Wind Farms</option>
             <option value="north">North Wind Farm</option>
@@ -122,6 +135,7 @@ function Sidebar() {
         <div className="weather-card">
           <div className="weather-card-header">
             <BoltOutlined />
+
             <div>
               <span>WEATHER</span>
               <strong>31.2 °C</strong>

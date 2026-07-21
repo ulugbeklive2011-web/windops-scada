@@ -1,0 +1,418 @@
+﻿import {
+  ErrorOutlined,
+  LocationOffOutlined,
+  MapOutlined,
+  RefreshOutlined,
+  SensorsOutlined,
+  WarningAmberOutlined,
+} from '@mui/icons-material'
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
+  Stack,
+  Typography,
+} from '@mui/material'
+import L from 'leaflet'
+import { useMemo } from 'react'
+import {
+  MapContainer,
+  Marker,
+  Popup,
+  TileLayer,
+} from 'react-leaflet'
+import MarkerClusterGroup from 'react-leaflet-cluster'
+import { useNavigate } from 'react-router-dom'
+import { useMapDevices } from '../../hooks/useMapDevices'
+import type {
+  DeviceHealth,
+  MapDevice,
+} from '../../types/map'
+import 'leaflet/dist/leaflet.css'
+import './MapPage.css'
+
+const HEALTH_LABELS: Record<DeviceHealth, string> = {
+  online: 'Online',
+  offline: 'Offline',
+  warning: 'Warning',
+  fault: 'Fault',
+  unknown: 'Unknown',
+}
+
+const HEALTH_COLORS: Record<DeviceHealth, string> = {
+  online: '#22c55e',
+  offline: '#64748b',
+  warning: '#f59e0b',
+  fault: '#ef4444',
+  unknown: '#94a3b8',
+}
+
+function createDeviceIcon(health: DeviceHealth) {
+  const color = HEALTH_COLORS[health]
+
+  return L.divIcon({
+    className: 'windops-map-marker-wrapper',
+    html: `
+      <div
+        class="windops-map-marker"
+        style="--marker-color: ${color}"
+        aria-label="${HEALTH_LABELS[health]} turbine"
+      >
+        <span class="windops-map-marker-pulse"></span>
+        <span class="windops-map-marker-core"></span>
+      </div>
+    `,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+    popupAnchor: [0, -18],
+  })
+}
+
+function formatMetric(
+  value: number | null,
+  unit: string,
+): string {
+  if (value === null || Number.isNaN(value)) {
+    return 'вЂ”'
+  }
+
+  return `${value.toFixed(1)} ${unit}`
+}
+
+function MapPopup({
+  device,
+}: {
+  device: MapDevice
+}) {
+  const navigate = useNavigate()
+
+  return (
+    <div className="windops-map-popup">
+      <div className="windops-map-popup-header">
+        <div>
+          <strong>{device.deviceName}</strong>
+          <span>{device.imei}</span>
+        </div>
+
+        <span
+          className="windops-map-popup-status"
+          style={{
+            backgroundColor: HEALTH_COLORS[device.health],
+          }}
+        >
+          {HEALTH_LABELS[device.health]}
+        </span>
+      </div>
+
+      <div className="windops-map-popup-grid">
+        <div>
+          <span>Region</span>
+          <strong>{device.region || 'Unknown'}</strong>
+        </div>
+
+        <div>
+          <span>Location</span>
+          <strong>{device.siteLocation || 'Unknown'}</strong>
+        </div>
+
+        <div>
+          <span>Wind Speed</span>
+          <strong>{formatMetric(device.windSpeed, 'm/s')}</strong>
+        </div>
+
+        <div>
+          <span>Power</span>
+          <strong>{formatMetric(device.power, 'kW')}</strong>
+        </div>
+      </div>
+
+      <div className="windops-map-popup-raw-status">
+        <span>Machine status</span>
+        <strong>{device.rawStatus || 'Unknown'}</strong>
+      </div>
+
+      <button
+        type="button"
+        className="windops-map-popup-button"
+        onClick={() => navigate(`/devices/${device.imei}`)}
+      >
+        Open Device Details
+      </button>
+    </div>
+  )
+}
+
+function MapPage() {
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isFetching,
+  } = useMapDevices()
+
+  const mapCenter = useMemo<[number, number]>(() => {
+    const firstDevice = data?.data[0]
+
+    if (!firstDevice) {
+      return [20.5937, 78.9629]
+    }
+
+    return [firstDevice.latitude, firstDevice.longitude]
+  }, [data])
+
+  if (isLoading) {
+    return (
+      <Box className="map-state-container">
+        <CircularProgress size={42} />
+
+        <Typography variant="h6">
+          Loading turbine map
+        </Typography>
+
+        <Typography color="text.secondary">
+          Retrieving device coordinates and live status...
+        </Typography>
+      </Box>
+    )
+  }
+
+  if (isError) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Unable to load map data.'
+
+    return (
+      <Box className="map-state-container">
+        <Alert
+          severity="error"
+          icon={<ErrorOutlined />}
+          className="map-error-alert"
+        >
+          {message}
+        </Alert>
+
+        <Button
+          variant="contained"
+          startIcon={<RefreshOutlined />}
+          onClick={() => void refetch()}
+        >
+          Try Again
+        </Button>
+      </Box>
+    )
+  }
+
+  if (!data) {
+    return null
+  }
+
+  const summary = data.summary
+
+  return (
+    <Box className="map-page">
+      <Box className="map-page-header">
+        <Box>
+          <Stack direction="row" spacing={1.2} alignItems="center">
+            <Box className="map-page-title-icon">
+              <MapOutlined />
+            </Box>
+
+            <Box>
+              <Typography variant="h4" className="map-page-title">
+                Wind Farm Map
+              </Typography>
+
+              <Typography color="text.secondary">
+                Geographic monitoring of connected wind turbines
+              </Typography>
+            </Box>
+          </Stack>
+        </Box>
+
+        <Button
+          variant="outlined"
+          startIcon={
+            isFetching ? (
+              <CircularProgress size={16} />
+            ) : (
+              <RefreshOutlined />
+            )
+          }
+          disabled={isFetching}
+          onClick={() => void refetch()}
+        >
+          Refresh
+        </Button>
+      </Box>
+
+      <Box className="map-summary-grid">
+        <Card className="map-summary-card">
+          <CardContent>
+            <Box className="map-summary-card-row">
+              <Box>
+                <Typography className="map-summary-label">
+                  Total Devices
+                </Typography>
+
+                <Typography className="map-summary-value">
+                  {summary.totalDevices}
+                </Typography>
+              </Box>
+
+              <Box className="map-summary-icon map-summary-icon-blue">
+                <SensorsOutlined />
+              </Box>
+            </Box>
+          </CardContent>
+        </Card>
+
+        <Card className="map-summary-card">
+          <CardContent>
+            <Box className="map-summary-card-row">
+              <Box>
+                <Typography className="map-summary-label">
+                  Mapped Devices
+                </Typography>
+
+                <Typography className="map-summary-value">
+                  {summary.mappedDevices}
+                </Typography>
+              </Box>
+
+              <Box className="map-summary-icon map-summary-icon-green">
+                <MapOutlined />
+              </Box>
+            </Box>
+          </CardContent>
+        </Card>
+
+        <Card className="map-summary-card">
+          <CardContent>
+            <Box className="map-summary-card-row">
+              <Box>
+                <Typography className="map-summary-label">
+                  Missing GPS
+                </Typography>
+
+                <Typography className="map-summary-value">
+                  {summary.unmappedDevices}
+                </Typography>
+              </Box>
+
+              <Box className="map-summary-icon map-summary-icon-gray">
+                <LocationOffOutlined />
+              </Box>
+            </Box>
+          </CardContent>
+        </Card>
+
+        <Card className="map-summary-card">
+          <CardContent>
+            <Box className="map-summary-card-row">
+              <Box>
+                <Typography className="map-summary-label">
+                  Active Issues
+                </Typography>
+
+                <Typography className="map-summary-value">
+                  {summary.fault + summary.warning}
+                </Typography>
+              </Box>
+
+              <Box className="map-summary-icon map-summary-icon-red">
+                <WarningAmberOutlined />
+              </Box>
+            </Box>
+          </CardContent>
+        </Card>
+      </Box>
+
+      <Card className="map-panel">
+        <Box className="map-toolbar">
+          <Box>
+            <Typography variant="h6" fontWeight={700}>
+              Turbine Locations
+            </Typography>
+
+            <Typography variant="body2" color="text.secondary">
+              {summary.mappedDevices} devices with valid coordinates
+            </Typography>
+          </Box>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap`r`n sx={{ flexWrap: 'wrap' }}"
+          >
+            {(Object.keys(HEALTH_LABELS) as DeviceHealth[]).map(
+              (health) => (
+                <Chip
+                  key={health}
+                  size="small"
+                  label={`${HEALTH_LABELS[health]}: ${summary[health]}`}
+                  icon={
+                    <span
+                      className="map-legend-dot"
+                      style={{
+                        backgroundColor: HEALTH_COLORS[health],
+                      }}
+                    />
+                  }
+                  variant="outlined"
+                />
+              ),
+            )}
+          </Stack>
+        </Box>
+
+        <Box className="map-container-wrapper">
+          <MapContainer
+            center={mapCenter}
+            zoom={6}
+            minZoom={3}
+            maxZoom={18}
+            scrollWheelZoom
+            className="windops-leaflet-map"
+          >
+            <TileLayer
+              attribution="&copy; OpenStreetMap contributors"
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+
+            <MarkerClusterGroup
+              chunkedLoading
+              showCoverageOnHover={false}
+              spiderfyOnMaxZoom
+              maxClusterRadius={48}
+            >
+              {data.data.map((device) => (
+                <Marker
+                  key={device.imei}
+                  position={[
+                    device.latitude,
+                    device.longitude,
+                  ]}
+                  icon={createDeviceIcon(device.health)}
+                >
+                  <Popup minWidth={300}>
+                    <MapPopup device={device} />
+                  </Popup>
+                </Marker>
+              ))}
+            </MarkerClusterGroup>
+          </MapContainer>
+        </Box>
+      </Card>
+    </Box>
+  )
+}
+
+export default MapPage
+
